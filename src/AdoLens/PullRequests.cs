@@ -138,7 +138,7 @@ public static partial class PullRequestQueries
         return local.TimeOfDay == TimeSpan.Zero ? local.ToString("yyyy-MM-dd") : local.ToString("yyyy-MM-dd HH:mm");
     }
 
-    static async Task<JsonElement> GetAsync(Session session, string? repo, int id, CancellationToken ct)
+    internal static async Task<JsonElement> GetAsync(Session session, string? repo, int id, CancellationToken ct)
     {
         var repoId = repo is null ? null : (await session.Code.RepoAsync(repo, session.CodeProject(null), ct)).Id;
         return await session.Client.GetAsync(repoId is null ? $"_apis/git/pullrequests/{id}" : $"_apis/git/repositories/{repoId}/pullrequests/{id}", ct);
@@ -174,6 +174,7 @@ public static partial class PullRequestQueries
         sb.AppendLine($"PR {id} [{Json.Str(repoEl, "name")}] {Json.Str(pr, "title")}");
         sb.AppendLine($"{Json.Str(pr, "status")}{(Json.Bool(pr, "isDraft") ? ", draft" : "")}: {Code.Short(Json.Str(pr, "targetRefName"))} <- {Code.Short(Json.Str(pr, "sourceRefName"))}, " +
                       $"by {Json.Str(Json.Obj(pr, "createdBy"), "displayName")} {Ago(Json.Str(pr, "creationDate"))} ago, merge {Json.Str(pr, "mergeStatus") ?? "?"}");
+        if (Json.Str(pr, "mergeStatus") == "conflicts") sb.AppendLine($"merge conflicts: ado_pr id={id} conflict=all lists them");
         sb.AppendLine($"https://dev.azure.com/{session.Config.Organization}/{Uri.EscapeDataString(project)}/_git/{Uri.EscapeDataString(Json.Str(repoEl, "name") ?? "")}/pullrequest/{id}");
         var description = Json.Str(pr, "description") ?? "";
         if (description.Length > 0) sb.AppendLine("description:").AppendLine(description.Length > 1500 && detail != "full" ? description[..1500] + "…" : description.TrimEnd());

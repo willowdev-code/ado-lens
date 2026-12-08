@@ -20,7 +20,7 @@ public sealed partial class CommandLine
         ["logout"] = ["connection=", "all", "remove"],
         ["connections"] = [],
         ["trace"] = ["connection=", "detail=", "timing"],
-        ["pr"] = ["connection=", "project=", "repo=", "list=", "detail=", "merged=", "since=", "top="],
+        ["pr"] = ["connection=", "project=", "repo=", "list=", "detail=", "merged=", "since=", "top=", "conflict="],
         ["pipeline"] = ["connection=", "project=", "definition=", "branch=", "top=", "detail=", "artifacts", "artifact=", "part=", "save", "to=", "deployments", "stage="],
         ["changes"] = ["connection=", "repo=", "file=", "detail="],
         ["config"] = ["env=", "remove-env=", "connection=", "default-connection=", "project=", "add-project=", "remove-project=", "code-project=", "team=", "mode=", "usage-log=", "add-toolset=", "remove-toolset=", "confirm-above=", "show-tokens=", "tool-loading=", "language=", "label-languages=", "download-dir="],

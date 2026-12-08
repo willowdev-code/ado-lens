@@ -42,6 +42,8 @@ public static class McpTools
             - PR description: what and why with the work item, changes as bullets by area, how to check, risks only if any.
             - What went into a branch or an environment: ado_pr merged=<branch> since=<time> (with work items and tags); the time of a
               deployment: ado_pipeline deployments=true.
+            - Merge conflicts: ado_pr id=<pr> conflict=all, then conflict=<n> for the hunks; show them and agree each choice with the
+              user before ado_pr_update action=conflict take="1:source;2:target".
             """,
         [Toolsets.Pipelines] = """
             - A failed build: give the error lines from the log, not the whole log.
@@ -366,11 +368,14 @@ public static class PrReadTools
         [Description("With merged: 7d, 2w or yyyy-MM-dd.")] string? since = null,
         int top = 30,
         [Description("full: all threads, whole description.")] string? detail = null,
+        [Description("With id: all = merge conflicts; <n> = that conflict's hunks.")] string? conflict = null,
         string? project = null,
         string? connection = null,
         CancellationToken ct = default)
-        => McpTools.Run("ado_pr", new { id, repo, list, merged, since, top, detail, project, connection },
-            () => id is { } n ? PullRequestQueries.ShowAsync(lens, connection, n, repo, detail, ct)
+        => McpTools.Run("ado_pr", new { id, repo, list, merged, since, top, detail, conflict, project, connection },
+            () => id is { } n && conflict is not null
+                ? int.TryParse(conflict, out var c) ? PrConflictQueries.ShowAsync(lens, connection, n, repo, c, detail, ct) : PrConflictQueries.ListAsync(lens, connection, n, repo, ct)
+                : id is { } n2 ? PullRequestQueries.ShowAsync(lens, connection, n2, repo, detail, ct)
                 : merged is not null ? PullRequestQueries.MergedAsync(lens, connection, project, merged, repo, since, top, ct)
                 : PullRequestQueries.ListAsync(lens, connection, project, list, ct));
 
@@ -380,7 +385,7 @@ public static class PrReadTools
 public static class PrTools
 {
     [McpServerTool(Name = "ado_pr_update")]
-    [Description("Pull request actions: create (repo, source, target, title, text, workItems, reviewers, draft), update (title, text, workItems, reviewers), comment (text, file, line), reply (thread, text), resolve (thread, status), vote (approve|suggestions|wait|reject|reset), tag, publish, autocomplete (mergeStrategy, deleteSourceBranch, text = merge message), cancel_autocomplete, complete, abandon. @[name] notifies.")]
+    [Description("Pull request actions: create (repo, source, target, title, text, workItems, reviewers, draft), update (title, text, workItems, reviewers), comment (text, file, line), reply (thread, text), resolve (thread, status), vote (approve|suggestions|wait|reject|reset), tag, publish, autocomplete (mergeStrategy, deleteSourceBranch, text = merge message), cancel_autocomplete, complete, abandon, conflict (conflict, take, or text = whole merged file). @[name] notifies.")]
     public static Task<string> PrUpdate(Lens lens,
         string action,
         int? id = null,
@@ -401,10 +406,15 @@ public static class PrTools
         [Description("'a; b' adds, '-c' removes.")] string? tags = null,
         bool deleteSourceBranch = false,
         [Description("noFastForward | squash | rebase | rebaseMerge.")] string? mergeStrategy = null,
+        [Description("Merge conflict number (ado_pr conflict=all).")] int? conflict = null,
+        [Description("source | target, or per hunk \"1:source;2:target+source\" (source, target, base, source+target, target+source).")] string? take = null,
         string? connection = null,
         CancellationToken ct = default)
-        => McpTools.Run("ado_pr_update", new { action, id, repo, thread, file, line, vote, status, source, target, title, workItems, reviewers, requiredReviewers, draft, tags, deleteSourceBranch, mergeStrategy, connection },
-            () => PullRequestQueries.ActAsync(lens, connection, new PullRequestQueries.PrAction
+        => McpTools.Run("ado_pr_update", new { action, id, repo, thread, file, line, vote, status, source, target, title, workItems, reviewers, requiredReviewers, draft, tags, deleteSourceBranch, mergeStrategy, conflict, take, connection },
+            () => action.Trim().Equals("conflict", StringComparison.OrdinalIgnoreCase)
+                ? PrConflictQueries.ResolveAsync(lens, connection, id ?? throw new ArgumentException("conflict needs the PR id"), repo,
+                    conflict ?? throw new ArgumentException("conflict needs conflict=<n> (ado_pr id=<pr> conflict=all lists them)"), take, text, ct)
+                : PullRequestQueries.ActAsync(lens, connection, new PullRequestQueries.PrAction
             {
                 Action = action, Id = id, Repo = repo, Text = text, Thread = thread, File = file, Line = line, Vote = vote, Status = status,
                 Source = source, Target = target, Title = title, WorkItems = workItems, Reviewers = reviewers, RequiredReviewers = requiredReviewers, Draft = draft,

@@ -56,6 +56,7 @@ sealed class Cli(CommandLine cl, string version, bool showTokens = false)
           changes <523 | C523 | "PR 482" | sha --repo <r>>   files, X++ methods; --file <name> for a diff
           pr [<id>]        PRs waiting for my review and mine (--list active: all); with id: reviewers, checks, threads
                             --merged <branch> [--since 7d] [--repo <r>] [--top 30]: completed into a branch, with work items
+                            <id> --conflict all: merge conflicts; --conflict <n>: that conflict's hunks
           pipeline [<build id>]   recent builds (--definition <name> --branch <b> --top 10); with id: why it failed
                             --artifacts (list) | --artifact <name> [--part <file>] [--save [--to <folder>]]
                             --deployments [--definition <release>] [--stage <name>]: release deployments with dates
@@ -914,6 +915,13 @@ sealed class Cli(CommandLine cl, string version, bool showTokens = false)
     public async Task<int> PrAsync()
     {
         var lens = NewLens();
+        if (Int(cl.Positional.FirstOrDefault()) is { } pr && cl.Opt("conflict") is { } conflict)
+        {
+            Print(Int(conflict) is { } n
+                ? await PrConflictQueries.ShowAsync(lens, cl.Opt("connection"), pr, cl.Opt("repo"), n, cl.Opt("detail"))
+                : await PrConflictQueries.ListAsync(lens, cl.Opt("connection"), pr, cl.Opt("repo")));
+            return 0;
+        }
         Print(Int(cl.Positional.FirstOrDefault()) is { } id
             ? await PullRequestQueries.ShowAsync(lens, cl.Opt("connection"), id, cl.Opt("repo"), cl.Opt("detail"))
             : cl.Opt("merged") is { } branch

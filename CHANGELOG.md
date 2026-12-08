@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0 — unreleased
+
+Merge conflicts of pull requests: seen and resolved without leaving Claude.
+
+- `ado_pr id=<n> conflict=all` lists a PR's merge conflicts: type, file (the X++ object for AOT XML), resolved or not.
+  `ado_pr id=` names them when the merge has conflicts. CLI: `adolens pr 482 --conflict all`.
+- `ado_pr id=<n> conflict=<k>` shows only the conflicting hunks of one file - base, source and target with line numbers
+  and the X++ method around them; the changes only one side made merge by themselves and are counted. A binary or a
+  file deleted on one side says which side it can keep.
+- `ado_pr_update action=conflict` resolves one: `take=source` or `take=target`, or hunk by hunk
+  `take="1:source;2:target+source"` (source, target, base, source+target, target+source) - ADO Lens merges the file,
+  keeping its line ends and encoding, so Claude never sends it - or `text` with the whole merged file. The answer says
+  how many conflicts are left.
+
 ## 0.13.1 — 2026-12-03
 
 Comments and screenshots are read completely.

@@ -118,6 +118,89 @@ public static class Diff
 }
 
 /// <summary>
+/// Three-way merge (diff3) of a file changed on two branches since their merge base: regions both sides left alone,
+/// regions only one side changed (merged by themselves) and conflicts, where both changed the same lines differently.
+/// </summary>
+public static class Merge3
+{
+    public enum Kind { Same, Source, Target, Both, Conflict }
+
+    /// <summary>One region; the Start fields are 0-based line indexes into each version.</summary>
+    public sealed record Region(Kind Kind, List<string> Base, List<string> Source, List<string> Target, int BaseStart, int SourceStart, int TargetStart);
+
+    /// <summary>For each base line, the line of <paramref name="other"/> it stays as, or -1 when it changed.</summary>
+    static int[] Matches(IReadOnlyList<string> baseLines, IReadOnlyList<string> other)
+    {
+        var map = Enumerable.Repeat(-1, baseLines.Count).ToArray();
+        int x = 0, y = 0;
+        foreach (var (op, _) in Diff.Lines(baseLines, other))
+        {
+            if (op == Diff.Op.Same) map[x] = y;
+            if (op != Diff.Op.Add) x++;
+            if (op != Diff.Op.Del) y++;
+        }
+        return map;
+    }
+
+    public static List<Region> Regions(IReadOnlyList<string> baseLines, IReadOnlyList<string> source, IReadOnlyList<string> target)
+    {
+        var ms = Matches(baseLines, source);
+        var mt = Matches(baseLines, target);
+        var regions = new List<Region>();
+        int i = 0, js = 0, jt = 0;
+        while (i < baseLines.Count || js < source.Count || jt < target.Count)
+        {
+            // Lines kept by both sides, in step.
+            if (i < baseLines.Count && ms[i] == js && mt[i] == jt)
+            {
+                int i0 = i, s0 = js, t0 = jt;
+                while (i < baseLines.Count && ms[i] == js && mt[i] == jt) { i++; js++; jt++; }
+                var same = baseLines.Skip(i0).Take(i - i0).ToList();
+                regions.Add(new Region(Kind.Same, same, same, same, i0, s0, t0));
+                continue;
+            }
+            // Up to the next base line both sides kept (or the end): a change on one side, both, or a conflict.
+            var next = i;
+            while (next < baseLines.Count && (ms[next] < 0 || mt[next] < 0)) next++;
+            int sEnd = next < baseLines.Count ? ms[next] : source.Count, tEnd = next < baseLines.Count ? mt[next] : target.Count;
+            var b = baseLines.Skip(i).Take(next - i).ToList();
+            var s = source.Skip(js).Take(sEnd - js).ToList();
+            var t = target.Skip(jt).Take(tEnd - jt).ToList();
+            var kind = s.SequenceEqual(b) ? Kind.Target : t.SequenceEqual(b) ? Kind.Source : s.SequenceEqual(t) ? Kind.Both : Kind.Conflict;
+            regions.Add(new Region(kind, b, s, t, i, js, jt));
+            (i, js, jt) = (next, sEnd, tEnd);
+        }
+        return regions;
+    }
+
+    /// <summary>
+    /// The merged lines: every region one side changed takes that side; conflict n (1-based, in order) takes
+    /// <paramref name="choose"/>(n): source, target, base, source+target or target+source.
+    /// </summary>
+    public static List<string> Resolve(List<Region> regions, Func<int, string> choose)
+    {
+        var merged = new List<string>();
+        var n = 0;
+        foreach (var r in regions)
+            merged.AddRange(r.Kind switch
+            {
+                Kind.Same or Kind.Source or Kind.Both => r.Source,
+                Kind.Target => r.Target,
+                _ => choose(++n) switch
+                {
+                    "source" => r.Source,
+                    "target" => r.Target,
+                    "base" => r.Base,
+                    "source+target" => [.. r.Source, .. r.Target],
+                    "target+source" => [.. r.Target, .. r.Source],
+                    var other => throw new ArgumentException($"hunk {n}: '{other}' - use source, target, base, source+target or target+source"),
+                },
+            });
+        return merged;
+    }
+}
+
+/// <summary>
 /// Dynamics 365 F&amp;O metadata (AOT XML: AxClass, AxTable, AxForm…): changes per X++ method instead of raw XML,
 /// plus a compact diff of the metadata around them (fields, controls, properties).
 /// </summary>

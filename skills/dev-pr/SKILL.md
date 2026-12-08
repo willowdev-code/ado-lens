@@ -28,3 +28,5 @@ First load the tools this needs: `ado_tools enable="code;pr"` (one call; skip it
    file and method and a one-line reason.
 
 Comment or vote only when asked: `ado_pr_update action=comment file=… line=…` / `action=vote vote=…`.
+
+Merge conflicts (`ado_pr` shows `merge conflicts`): `ado_pr id=<n> conflict=all`, then `conflict=<k>` for the hunks. Propose a choice per hunk with a one-line reason (in X++ two new methods usually want `source+target`), and resolve only after the user agrees: `ado_pr_update action=conflict id=<n> conflict=<k> take="1:source;2:target"`.
